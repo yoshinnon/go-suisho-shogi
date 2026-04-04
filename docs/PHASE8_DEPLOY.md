@@ -3,8 +3,8 @@
 ## 前提条件チェックリスト
 
 - [ ] Phase 2〜7 のコードがすべて `main` ブランチにマージ済み
-- [ ] [水匠AVX2対応バイナリリンク]('https://github.com/yaneurao/YaneuraOu/releases/download/v8.30git/yaneuraou-V830-git-linux-all.7z')が正しいこと
-- [ ] [水匠5.7評価関数のバイナリダウンロードリンク]('https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z')が正しいこと
+- [ ] [水匠プログラムソースコードダウンロードURL](https://github.com/yaneurao/YaneuraOu/archive/refs/tags/v8.30git.tar.gz) が有効であること
+- [ ] [水匠5.7評価関数ダウンロードURL](https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z) が有効であること（やねうら王のソースビルドはDockerfile内で自動実行）
 - [ ] GCPプロジェクトが作成済み（課金有効）
 - [ ] `gcloud` CLI, `terraform`, `firebase` CLI がインストール済み
 
