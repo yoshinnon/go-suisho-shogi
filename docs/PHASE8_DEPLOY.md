@@ -1,12 +1,17 @@
-# Phase 7: 本番デプロイ手順書
+# Phase 8: 本番デプロイ手順書
 
 ## 前提条件チェックリスト
 
-- [ ] Phase 1〜6 のコードがすべて `main` ブランチにマージ済み
-- [ ] `engine/YaneuraOu`（AVX2対応バイナリ）を `backend/engine/` に配置済み
-- [ ] 水匠5.7評価関数 `nn.bin` を `backend/engine/eval/` に配置済み
+- [ ] Phase 2〜7 のコードがすべて `main` ブランチにマージ済み
+- [ ] [水匠AVX2対応バイナリリンク]('https://github.com/yaneurao/YaneuraOu/releases/download/v8.30git/yaneuraou-V830-git-linux-all.7z')が正しいこと
+- [ ] [水匠5.7評価関数のバイナリダウンロードリンク]('https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z')が正しいこと
 - [ ] GCPプロジェクトが作成済み（課金有効）
 - [ ] `gcloud` CLI, `terraform`, `firebase` CLI がインストール済み
+
+---
+## 📖 システム設計書
+
+[システム設計書](./system-design.md) ：アーキテクチャ・ER図・API仕様・マッチングフロー
 
 ---
 

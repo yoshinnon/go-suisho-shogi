@@ -93,6 +93,10 @@
 
 ---
 
-## 📖 システム設計書
+## 📖 システム設計書・構築手順
 
-詳細なアーキテクチャ・ER図・API仕様・マッチングフローは [システム設計書（v2.1）](./go-suisho-shogi-system-design-v2.md) を参照してください。
+[システム設計書](./docs/system-design.md) ：アーキテクチャ・ER図・API仕様・マッチングフロー
+
+[GCP初期セットアップ](./docs/PHASE1_SETUP.md) ：TerraformnによるFirebase/Firestore設定・DB構築
+
+[本番デプロイ・監視設定](./docs/PHASE8_DEPLOY.md) ：Terraformnによるサービス実装

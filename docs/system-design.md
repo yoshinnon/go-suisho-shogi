@@ -333,19 +333,19 @@ game_sessions/{game_id}
 
 ```
 [ユーザーA（待機登録）]          [Firestore]           [ユーザーB（一覧参照）]
-        │                           │                           │
-        │─── 入室ボタン押下 ─────▶ │                           │
-        │    waiting_users/{A}      │                           │
+        │                           │                          │
+        │─── 入室ボタン押下 ─────▶  │                           │
+        │    waiting_users/{A}      │                          │
         │    を作成 (TTL=10分)      │                           │
-        │                           │─── リアルタイム更新 ────▶│
+        │                           │─── リアルタイム更新 ────▶ │
         │                           │    (一覧に A が表示)      │
-        │                           │                           │
-        │  ※ブラウザを閉じた場合   │                           │
-        │  WebSocket切断を検知 →   │                           │
-        │  waiting_users/{A}削除   │                           │
-        │                           │                           │
-        │  ※10分経過した場合       │                           │
-        │  Firestore TTLで自動削除 │                           │
+        │                           │                          │
+        │  ※ブラウザを閉じた場合     │                          │
+        │  WebSocket切断を検知 →     │                          │
+        │  waiting_users/{A}削除    │                           │
+        │                           │                          │
+        │  ※10分経過した場合        │                           │
+        │  Firestore TTLで自動削除   │                          │
 ```
 
 ### 4.3 マッチング（対戦申込）フロー
@@ -353,28 +353,28 @@ game_sessions/{game_id}
 ```
 [ユーザーA（申請者）]        [Firestore]         [ユーザーB（被申請者）]     [Go APIサーバー]
         │                        │                        │                        │
-        │ Bを選択して「対戦申込」 │                        │                        │
-        │──────────────────────▶│                        │                        │
-        │  match_requests/{id}   │─ リアルタイム通知 ───▶│                        │
-        │  を作成 (TTL=60秒)     │  (確認ダイアログ表示)  │                        │
+        │ Bを選択して「対戦申込」  │                        │                        │
+        │──────────────────────▶│                        │                         │
+        │  match_requests/{id}   │─ リアルタイム通知 ───▶ │                         │
+        │  を作成 (TTL=60秒)      │  (確認ダイアログ表示)   │                         │
         │                        │                        │                        │
-        │ 確認ダイアログ表示     │                        │                        │
-        │  (「Yes」/「No」)      │       「Yes」押下       │                        │
-        │                        │◀─────────────────────│                        │
+        │ 確認ダイアログ表示      │                        │                         │
+        │  (「Yes」/「No」)        │       「Yes」押下       │                        │
+        │                        │ ◀─────────────────────│                        │
         │                        │  status="ACCEPTED"     │                        │
         │                        │─ 更新通知 ────────────▶│                        │
-        │◀───────────────────── │                        │                        │
-        │  (両者が「Yes」を確認) │                        │                        │
+        │◀───────────────────── │                        │                         │
+        │  (両者が「Yes」を確認)  │                        │                         │
         │                        │                        │                        │
         │─── POST /api/v1/games/start ────────────────────────────────────────────▶│
         │    { match_request_id }│                        │                        │
-        │                        │                        │   game_id, token 発行  │
-        │                        │                        │   game_sessions 作成   │
+        │                        │                        │   game_id, token 発行   │
+        │                        │                        │   game_sessions 作成    │
         │                        │                        │   waiting_users 両者削除│
         │◀───────────────────────────────────────────────────────────── game_token │
         │                        │                        │◀─────────── game_token │
         │                        │                        │                        │
-        │ /game/{game_id}?token= へリダイレクト           │ 同URLへリダイレクト    │
+        │ /game/{game_id}?token= へリダイレクト            │ 同URLへリダイレクト      │
 ```
 
 ### 4.4 セッション切断時のクリーンアップ
@@ -477,7 +477,7 @@ Firebase Authentication の TOTP MFA を使用。ユーザーが設定画面か�
 
 **⚠️ 重要: 評価関数ファイルの入手方法**
 
-水匠の評価関数ファイルは、やねうら王本体とは**別途配布**されている。以下のいずれかから入手すること。
+水匠の評価関数ファイルは、やねうら王本体とは**別途配布**されている。
 
 **本プロジェクトでは水匠5.7（nn.bin）を使用する。**
 
@@ -485,7 +485,6 @@ Firebase Authentication の TOTP MFA を使用。ユーザーが設定画面か�
 |---------|----------------|------|
 | **水匠5.7** | https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z | 無料 |
 
-**開発担当者は各自でダウンロードし、以下の手順でDockerイメージに組み込む。**
 
 ```bash
 # 1. やねうら王 AVX2対応バイナリを取得
@@ -636,13 +635,13 @@ export function getDisplayName(user: User): string {
 ```
 PC (≥ 768px):                      スマホ (< 768px):
 ┌───────────────────────────────┐   ┌──────────────────┐
-│  後手情報 │      将棋盤       │   │   後手情報       │
-│  持ち駒   │   (450px固定)    │   │   持ち駒         │
-│           ├───────────────────│   ├──────────────────┤
-│           │  操作ボタン       │   │   将棋盤 (100vw) │
-│           │  対局時計         │   ├──────────────────┤
-│  先手情報 │                   │   │   先手情報       │
-│  持ち駒   │                   │   │   持ち駒         │
+│  後手情報  │      将棋盤       │   │   後手情報        │
+│  持ち駒    │   (450px固定)     │   │   持ち駒         │
+│           ├────────────────-──│   ├──────────────────┤
+│           │  操作ボタン        │   │   将棋盤 (100vw) │
+│           │  対局時計          │   ├──────────────────┤
+│  先手情報 │                    │   │   先手情報       │
+│  持ち駒   │                    │   │   持ち駒         │
 └───────────────────────────────┘   └──────────────────┘
 ```
 
@@ -695,11 +694,7 @@ WORKDIR /app
 COPY --from=builder /game-server .
 
 # やねうら王バイナリ（AVX2対応版）と水匠5.7評価関数
-# ※ 開発担当者が各自ダウンロードして配置すること
-#   取得手順:
-#     wget https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z
-#     7z x Suisho5.7z   # -> nn.bin がカレントに展開される（Suisho5.7z/nn.bin）
-#     cp nn.bin engine/eval/nn.bin
+# ※ backend/Dockerfile.game内でダウンロード・展開・配置する
 COPY engine/YaneuraOu   ./engine/YaneuraOu
 COPY engine/eval/nn.bin ./engine/eval/nn.bin
 
@@ -837,18 +832,18 @@ open coverage.html
 
 ---
 
-## 11. 開発ロードマップ
+## 11. 開発Phase
 
-| フェーズ | 期間 | 内容 |
-|---------|------|------|
-| Phase 1 | 2週間 | Terraform構築・Firebase/Firestore設定・DB構築 |
-| Phase 2 | 3週間 | Go APIサーバー・将棋ルール実装・認証連携 |
-| Phase 3 | 3週間 | WebSocket対局サーバー・水匠AI連携 |
-| Phase 4 | 2週間 | Firestoreロビー・マッチングシステム |
-| Phase 5 | 3週間 | React フロントエンド実装 |
-| Phase 6 | 2週間 | 詰将棋モード・戦績機能 |
-| Phase 7 | 2週間 | CI/CDパイプライン整備・ユニットテスト充実 |
-| Phase 8 | 1週間 | 本番デプロイ・監視設定 |
+| フェーズ |  内容 |
+|---------|------|
+| [Phase 1](./PHASE1_SETUP.md) | Terraform構築・Firebase/Firestore設定・DB構築 |
+| [Phase 2](./PHASE2_GO-API.md) |  Go APIサーバー・将棋ルール実装・認証連携 |
+| [Phase 3](./PHASE3_WebSocket.md) |  WebSocket対局サーバー・水匠AI連携 |
+| [Phase 4](./PHASE4_Firestore.md) |  Firestoreロビー・マッチングシステム |
+| [Phase 5](./PHASE5_React.md) |  React フロントエンド実装 |
+| [Phase 6](./PHASE6_TSUME.md) |  詰将棋モード・戦績機能 |
+| [Phase 7](./PHASE7_CICD.md) |  CI/CDパイプライン整備・ユニットテスト充実 |
+| [Phase 8](./PHASE8_DEPLOY.md) |  本番デプロイ・監視設定 |
 
 ---
 
