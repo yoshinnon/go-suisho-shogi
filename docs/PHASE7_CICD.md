@@ -10,7 +10,7 @@
 
 |ファイル|内容|
 |--|--|
-|backend/internal/handler/rest/handler_test.go|REST APIハンドラーのユニットテスト|
+|`backend/internal/handler/rest/handler_test.go`|REST APIハンドラーのユニットテスト|
 
 ---
 

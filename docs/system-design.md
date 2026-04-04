@@ -11,9 +11,9 @@
 1. [システム概要](#1-システム概要)
 2. [アーキテクチャ設計](#2-アーキテクチャ設計)
 3. [データベース設計](#3-データベース設計)
-4. [ロビー・マッチング設計](#4-ロビーマッチング設計)
+4. [ロビー・マッチング設計](#4-ロビー・マッチング設計)
 5. [API設計](#5-api設計)
-6. [認証・セキュリティ設計](#6-認証セキュリティ設計)
+6. [認証・セキュリティ設計](#6-認証・セキュリティ設計)
 7. [AIエンジン連携設計（水匠）](#7-aiエンジン連携設計水匠)
 8. [フロントエンド設計](#8-フロントエンド設計)
 9. [インフラ構成](#9-インフラ構成)
@@ -477,40 +477,45 @@ Firebase Authentication の TOTP MFA を使用。ユーザーが設定画面か�
 
 **⚠️ 重要: 評価関数ファイルの入手方法**
 
-水匠の評価関数ファイルは、やねうら王本体とは**別途配布**されている。
-
 **本プロジェクトでは水匠5.7（nn.bin）を使用する。**
 
-| 評価関数 | ダウンロードURL | 費用 |
-|---------|----------------|------|
-| **水匠5.7** | https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z | 無料 |
+| ファイル | 入手方法 | 費用 |
+|---------|---------|------|
+| **やねうら王 v8.30git**（探索エンジン）| GitHubタグのソースをDockerfile内でビルド | 無料 |
+| **水匠5.7 nn.bin**（評価関数）| https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z | 無料 |
 
+**⚠️ やねうら王 v8.30git の Linux バイナリ配布は存在しない。**  
+Dockerfileのビルドステージ内でソースコードをダウンロード・コンパイルして取得する（後述 9.2 のDockerfileを参照）。
+
+**ローカル動作確認手順（WSL2 Ubuntu 24.04 LTS で検証済み）**
 
 ```bash
-# 1. やねうら王 AVX2対応バイナリを取得
-#    https://github.com/yaneurao/YaneuraOu/releases
-#    ファイル名例: YaneuraOu-linux-avx2
+# 1. ビルド環境を準備
+sudo apt update && sudo apt install -y build-essential wget
 
-# 2. 水匠5.7 評価関数を取得・展開
-#    アーカイブ内パス構造: Suisho5.7z/nn.bin（フラット構造）
+# 2. ソースコードを取得・展開
+mkdir -p ~/shogi-dev && cd ~/shogi-dev
+wget https://github.com/yaneurao/YaneuraOu/archive/refs/tags/v8.30git.tar.gz
+tar -zxvf v8.30git.tar.gz
+cd YaneuraOu-8.30git/source
+
+# 3. AVX2 指定でビルド（g++ を明示・Cloud Run は AVX2 対応済み）
+make clean
+make -j$(nproc) TARGET_CPU=AVX2 COMPILER=g++
+# -> 同ディレクトリに YaneuraOu-by-gcc が生成される
+
+# 4. 水匠5.7 評価関数を配置
+mkdir eval
 wget https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z
-7z x Suisho5.7z          # カレントディレクトリに nn.bin が展開される
-#    ※ 7zip がない場合: sudo apt-get install p7zip-full
+7z e Suisho5.7z -oeval nn.bin   # eval/nn.bin に展開（フラット構造・確認済み）
 
-# 3. プロジェクトの所定ディレクトリに配置
-mkdir -p engine/eval
-cp YaneuraOu-linux-avx2  engine/YaneuraOu
-cp nn.bin                engine/eval/nn.bin
-
-# 4. 動作確認（ローカル）
-chmod +x engine/YaneuraOu
-echo -e "usi\nisready\nquit" | ./engine/YaneuraOu
+# 5. 動作確認（USIプロトコルテスト）
+echo -e "usi\nisready\nquit" | ./YaneuraOu-by-gcc
 # -> "usiok" と "readyok" が出力されれば成功
 ```
 
 **⚠️ Cloud RunはAVX2対応済み（確認済み）**  
-参考: https://cloud.google.com/run/docs/container-contract?hl=ja#cpu  
-AVX2対応バイナリ（ファイル名に `avx2` を含む）を使用すること。
+参考: https://cloud.google.com/run/docs/container-contract?hl=ja#cpu
 
 ### 7.2 Cloud Run スペック設定
 
@@ -678,33 +683,57 @@ GCP Project: go-suisho-shogi-prod
 
 ### 9.2 Dockerfile（game-server）
 
+マルチステージビルドを採用。やねうら王 v8.30git はバイナリ配布がないためソースビルド。
+ビルドに使用したソース・アーカイブ・ビルドツールは最終イメージに含まれない。
+
 ```dockerfile
-FROM golang:1.23-bookworm AS builder
+# ステージ1: Go アプリビルド
+FROM golang:1.23-bookworm AS go-builder
 WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /game-server ./cmd/game
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /game-server ./cmd/game
 
+# ステージ2: やねうら王 ソースビルド
+FROM debian:bookworm-slim AS engine-builder
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential wget ca-certificates p7zip-full && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+# ソースをダウンロード・AVX2 指定でビルド
+RUN wget -q https://github.com/yaneurao/YaneuraOu/archive/refs/tags/v8.30git.tar.gz \
+    -O v8.30git.tar.gz && tar -zxf v8.30git.tar.gz && rm v8.30git.tar.gz
+WORKDIR /build/YaneuraOu-8.30git/source
+RUN make clean && make -j$(nproc) TARGET_CPU=AVX2 COMPILER=g++
+
+# 水匠5.7 評価関数をダウンロード・展開
+RUN mkdir -p /build/eval && \
+    wget -q https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z \
+        -O /tmp/Suisho5.7z && \
+    7z e /tmp/Suisho5.7z -o/build/eval nn.bin && rm /tmp/Suisho5.7z
+
+# USI 動作確認（usiok・readyok の両方を確認）
+RUN echo -e "usi\nisready\nquit" | timeout 30 ./YaneuraOu-by-gcc 2>/dev/null \
+    | tee /tmp/usi_check.txt && \
+    grep -q "usiok"   /tmp/usi_check.txt && \
+    grep -q "readyok" /tmp/usi_check.txt
+
+# ステージ3: 実行イメージ（ソース・ビルドツールを含まない軽量イメージ）
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates file && rm -rf /var/lib/apt/lists/*
-
+    ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY --from=builder /game-server .
-
-# やねうら王バイナリ（AVX2対応版）と水匠5.7評価関数
-# ※ backend/Dockerfile.game内でダウンロード・展開・配置する
-COPY engine/YaneuraOu   ./engine/YaneuraOu
-COPY engine/eval/nn.bin ./engine/eval/nn.bin
-
-# AVX2バイナリであることを確認（CI/CDでも検証）
-RUN file ./engine/YaneuraOu | grep -q "ELF 64-bit" || (echo "ERROR: Invalid binary" && exit 1)
+COPY --from=go-builder     /game-server .
+COPY --from=engine-builder /build/YaneuraOu-8.30git/source/YaneuraOu-by-gcc ./engine/YaneuraOu
+COPY --from=engine-builder /build/eval/nn.bin ./engine/eval/nn.bin
 RUN chmod +x ./engine/YaneuraOu
-
 ENV PORT=8080
+ENV ENGINE_PATH=/app/engine/YaneuraOu
+ENV ENGINE_EVAL_DIR=/app/engine/eval
 EXPOSE 8080
-CMD ["./game-server"]
+ENTRYPOINT ["/app/game-server"]
 ```
 
 ---
@@ -725,8 +754,8 @@ CMD ["./game-server"]
     ├── Step 1: go test（ユニットテスト）
     │     └── テストレポートをCloud Storageへ保存
     │
-    ├── Step 2: AVX2バイナリ存在チェック
-    │     └── engine/YaneuraOu が AVX2対応か検証
+    ├── Step 2: Dockerfile ソースビルド設定チェック
+    │     └── Dockerfile にソースビルド・動作確認の記述があるか検証
     │
     ├── Step 3: Docker イメージビルド
     │     └── Dockerfile に基づきビルド
@@ -775,16 +804,23 @@ steps:
       - coverage.html
       - gs://${PROJECT_ID}-test-reports/${BUILD_ID}/
 
-  # Step 2: AVX2バイナリ検証
+  # Step 2: Dockerfile ソースビルド設定チェック
+  # やねうら王はバイナリ配布がないためDockerfile内でソースビルドする。
+  # ここではDockerfileにソースビルド・USI動作確認の記述が含まれるか検証する。
   - name: 'debian:bookworm-slim'
     entrypoint: 'bash'
     args:
       - '-c'
       - |
-        apt-get install -y file
-        file engine/YaneuraOu | grep "ELF 64-bit" \
-          || (echo "❌ AVX2バイナリが見つかりません" && exit 1)
-        echo "✅ バイナリ確認OK"
+        grep -q "v8.30git.tar.gz"   backend/Dockerfile.game \
+          || (echo "❌ やねうら王ソースビルドの記述がありません" && exit 1)
+        grep -q "TARGET_CPU=AVX2"   backend/Dockerfile.game \
+          || (echo "❌ AVX2 ビルド指定がありません" && exit 1)
+        grep -q "readyok"           backend/Dockerfile.game \
+          || (echo "❌ USI 動作確認ステップがありません" && exit 1)
+        grep -q "Suisho5.7z"        backend/Dockerfile.game \
+          || (echo "❌ 水匠5.7 ダウンロード設定がありません" && exit 1)
+        echo "✅ Dockerfile ソースビルド設定チェック OK"
 
   # Step 3: Dockerビルド
   - name: 'gcr.io/cloud-builders/docker'

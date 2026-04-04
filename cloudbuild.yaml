@@ -47,19 +47,25 @@ steps:
       - -c
       - |
         set -e
-        echo "=== Dockerfile エンジン自動ダウンロード設定チェック ==="
+        echo "=== Dockerfile エンジンソースビルド設定チェック ==="
+        # やねうら王 v8.30git はバイナリ配布がないため Dockerfile 内でソースビルドする。
+        # ここでは必要なステップが Dockerfile に含まれているかを検証する。
+
+        grep -q "v8.30git.tar.gz" backend/Dockerfile.game \
+          || (echo "❌ やねうら王ソースコードのダウンロード設定がありません" && exit 1)
+        echo "✅ やねうら王 v8.30git ソース取得設定 OK"
+
+        grep -q "TARGET_CPU=AVX2" backend/Dockerfile.game \
+          || (echo "❌ AVX2 ビルド指定がありません" && exit 1)
+        echo "✅ AVX2 ビルド設定 OK"
+
+        grep -q "readyok" backend/Dockerfile.game \
+          || (echo "❌ USI 動作確認（readyok）のステップがありません" && exit 1)
+        echo "✅ USI 動作確認ステップ OK"
 
         grep -q "Suisho5.7z" backend/Dockerfile.game \
-          || (echo "❌ Dockerfile.game に水匠ダウンロード設定がありません" && exit 1)
-        echo "✅ 水匠5.7 (nn.bin) 自動ダウンロード設定 OK"
-
-        grep -q "yaneuraou-V830-git-linux-all.7z" backend/Dockerfile.game \
-          || (echo "❌ Dockerfile.game にやねうら王ダウンロード設定がありません" && exit 1)
-        echo "✅ やねうら王 AVX2バイナリ 自動ダウンロード設定 OK"
-
-        grep -q "halfKP256" backend/Dockerfile.game \
-          || (echo "❌ Dockerfile.game に halfKP256 バイナリ指定がありません" && exit 1)
-        echo "✅ NNUE_halfKP256 バイナリ指定 OK"
+          || (echo "❌ 水匠5.7 (nn.bin) ダウンロード設定がありません" && exit 1)
+        echo "✅ 水匠5.7 (nn.bin) ダウンロード設定 OK"
     waitFor: [unit-test]
 
   # ────────────────────────────────────────────────
