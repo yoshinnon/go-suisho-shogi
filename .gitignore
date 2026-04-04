@@ -1,0 +1,37 @@
+# Go
+backend/bin/
+backend/tmp/
+*.exe
+*.test
+*.out
+coverage.html
+coverage.out
+
+# エンジンバイナリ・評価関数（Dockerfileで自動取得するためリポジトリには含めない）
+backend/engine/YaneuraOu
+backend/engine/eval/
+
+# 環境変数・シークレット
+frontend/.env.local
+backend/.env
+serviceAccountKey.json
+*.secrets_local
+terraform/terraform.tfvars
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/*.tfplan
+
+# Node.js
+frontend/node_modules/
+frontend/dist/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,77 @@
+# ── ビルドステージ ──────────────────────────────────────────────────────────
+FROM golang:1.23-bookworm AS builder
+
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -ldflags="-s -w" \
+    -o /game-server ./cmd/game
+
+# ── 実行ステージ ──────────────────────────────────────────────────────────────
+FROM debian:bookworm-slim
+
+# p7zip: .7z 展開 / wget: ダウンロード / file: バイナリ検証
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates wget p7zip-full file && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=builder /game-server .
+
+# ── 水匠5.7（nn.bin）を自動ダウンロード・展開 ────────────────────────────────
+# 評価関数タイプ: 標準NNUE型（NNUE_halfKP256）
+# アーカイブ構造: Suisho5.7z/nn.bin（フラット、サブディレクトリなし・確認済み）
+RUN wget -q --show-progress \
+    https://github.com/yaneurao/YaneuraOu/releases/download/suisho5/Suisho5.7z \
+    -O /tmp/Suisho5.7z && \
+    mkdir -p ./engine/eval && \
+    7z e /tmp/Suisho5.7z -o./engine/eval nn.bin && \
+    rm /tmp/Suisho5.7z && \
+    test -f ./engine/eval/nn.bin || \
+    (echo "ERROR: nn.bin の展開に失敗しました" && exit 1) && \
+    echo "✅ nn.bin 取得完了: $(du -sh ./engine/eval/nn.bin)"
+
+# ── やねうら王V8.30 Linux AVX2バイナリを自動ダウンロード・展開 ──────────────
+# 水匠5（NNUE_halfKP256型）に対応するバイナリ:
+#   YaneuraOu_NNUE_halfKP256-V830Git_AVX2 （Linux版）
+# アーカイブには複数バイナリが同梱されるため grep で特定する。
+# learn（学習版）は対局には不要なので除外する。
+RUN wget -q --show-progress \
+    https://github.com/yaneurao/YaneuraOu/releases/download/v8.30git/yaneuraou-V830-git-linux-all.7z \
+    -O /tmp/yaneuraou-linux.7z && \
+    7z e /tmp/yaneuraou-linux.7z -o/tmp/yaneuraou/ && \
+    rm /tmp/yaneuraou-linux.7z && \
+    BINARY=$(find /tmp/yaneuraou -type f -iname '*halfKP256*avx2*' ! -iname '*learn*' | head -1) && \
+    test -n "${BINARY}" || \
+    (echo "ERROR: halfKP256 + AVX2 バイナリが見つかりません。" && \
+     echo "アーカイブ内容:" && ls /tmp/yaneuraou/ && exit 1) && \
+    cp "${BINARY}" ./engine/YaneuraOu && \
+    rm -rf /tmp/yaneuraou && \
+    echo "✅ やねうら王バイナリ取得完了: $(basename ${BINARY})"
+
+# ── バイナリ検証・動作確認 ────────────────────────────────────────────────────
+RUN file ./engine/YaneuraOu | grep -q "ELF 64-bit" || \
+    (echo "ERROR: YaneuraOu は有効な ELF 64-bit バイナリではありません" && exit 1) && \
+    chmod +x ./engine/YaneuraOu && \
+    echo "✅ バイナリ検証 OK"
+
+# USI ハンドシェイクが通るか確認（usi → usiok → quit）
+RUN echo -e "usi\nquit" | timeout 10 ./engine/YaneuraOu | grep -q "usiok" || \
+    (echo "ERROR: やねうら王の起動に失敗しました（usiok が返りませんでした）" && exit 1) && \
+    echo "✅ USI ハンドシェイク確認 OK"
+
+# p7zip / wget はビルド後不要なので削除してイメージを軽量化
+RUN apt-get purge -y wget p7zip-full && apt-get autoremove -y && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV PORT=8080
+ENV ENGINE_PATH=/app/engine/YaneuraOu
+ENV ENGINE_EVAL_DIR=/app/engine/eval
+ENV ENGINE_HASH_MB=4096
+ENV ENGINE_THREADS=2
+
+EXPOSE 8080
+ENTRYPOINT ["/app/game-server"]
