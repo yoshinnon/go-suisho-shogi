@@ -16,8 +16,8 @@
 |frontend/src/pages/LobbyPage.tsx|ロビー画面（待機部屋・ユーザー一覧・マッチングダイアログ）|
 |frontend/src/pages/HomePage.tsx|ホーム画面（メニュー）＋ ログイン画面|
 |frontend/src/App.tsx|ルーティング・認証ガード|
-|.env.local.example|環境変数テンプレート|
-|vite.config.ts|Vite設定（コード分割・開発プロキシ）|
+|frontend/.env.local.example|環境変数テンプレート|
+|frontend/vite.config.ts|Vite設定（コード分割・開発プロキシ）|
 
 ---
 
