@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── 待機ユーザー ─────────────────────────────────────────────────────────
+    // 読み取り: ログイン済みユーザー全員
+    // 書き込み: 本人のみ（userIdと一致するドキュメントIDのみ）
+    match /waiting_users/{userId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.user_id == userId;
+      allow delete: if request.auth != null
+        && request.auth.uid == userId;
+    }
+
+    // ── マッチング申請 ────────────────────────────────────────────────────────
+    // 読み取り: 申請者・被申請者のみ
+    // 作成: ログイン済みユーザー（from_user_id = 自分）
+    // 更新: 申請者・被申請者のみ（statusフィールドのみ変更可）
+    match /match_requests/{requestId} {
+      allow read: if request.auth != null
+        && (request.auth.uid == resource.data.from_user_id
+         || request.auth.uid == resource.data.to_user_id);
+
+      allow create: if request.auth != null
+        && request.resource.data.from_user_id == request.auth.uid
+        && request.resource.data.status == 'PENDING';
+
+      allow update: if request.auth != null
+        && (request.auth.uid == resource.data.from_user_id
+         || request.auth.uid == resource.data.to_user_id)
+        && request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['status']); // status フィールドのみ変更可
+
+      allow delete: if false; // サーバー側（TTL）でのみ削除
+    }
+
+    // ── ゲームセッション ──────────────────────────────────────────────────────
+    // 読み取り: 対局者のみ
+    // 書き込み: サーバー側（Admin SDK）のみ（クライアントからは不可）
+    match /game_sessions/{gameId} {
+      allow read: if request.auth != null
+        && (request.auth.uid == resource.data.sente_uid
+         || request.auth.uid == resource.data.gote_uid);
+      allow write: if false;
+    }
+  }
+}

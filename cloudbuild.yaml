@@ -1,0 +1,149 @@
+steps:
+  # ────────────────────────────────────────────────
+  # Step 1: ユニットテスト実行 & レポート生成
+  # ────────────────────────────────────────────────
+  - id: unit-test
+    name: golang:1.23
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        cd backend
+        echo "=== ユニットテスト開始 ==="
+        go test ./... -v -race -coverprofile=coverage.out \
+          -covermode=atomic 2>&1 | tee test-report.txt
+
+        echo "=== カバレッジレポート生成 ==="
+        go tool cover -html=coverage.out -o coverage.html
+        go tool cover -func=coverage.out | tee coverage-summary.txt
+
+        echo "=== テスト結果サマリー ==="
+        tail -1 coverage-summary.txt
+
+  # ────────────────────────────────────────────────
+  # Step 2: テストレポートを GCS へ保存
+  # ────────────────────────────────────────────────
+  - id: upload-test-reports
+    name: gcr.io/cloud-builders/gsutil
+    args:
+      - -m
+      - cp
+      - backend/test-report.txt
+      - backend/coverage.html
+      - backend/coverage-summary.txt
+      - gs://${PROJECT_ID}-test-reports/${BUILD_ID}/
+    waitFor: [unit-test]
+
+  # ────────────────────────────────────────────────
+  # Step 3: Dockerfile のエンジン自動ダウンロード設定を確認
+  # nn.bin・やねうら王バイナリはビルド時に Dockerfile 内で自動取得するため
+  # 事前配置は不要。ここでは Dockerfile に自動取得ステップが含まれるか検証する。
+  # ────────────────────────────────────────────────
+  - id: check-dockerfile-engine-setup
+    name: debian:bookworm-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        echo "=== Dockerfile エンジン自動ダウンロード設定チェック ==="
+
+        grep -q "Suisho5.7z" backend/Dockerfile.game \
+          || (echo "❌ Dockerfile.game に水匠ダウンロード設定がありません" && exit 1)
+        echo "✅ 水匠5.7 (nn.bin) 自動ダウンロード設定 OK"
+
+        grep -q "yaneuraou-V830-git-linux-all.7z" backend/Dockerfile.game \
+          || (echo "❌ Dockerfile.game にやねうら王ダウンロード設定がありません" && exit 1)
+        echo "✅ やねうら王 AVX2バイナリ 自動ダウンロード設定 OK"
+
+        grep -q "halfKP256" backend/Dockerfile.game \
+          || (echo "❌ Dockerfile.game に halfKP256 バイナリ指定がありません" && exit 1)
+        echo "✅ NNUE_halfKP256 バイナリ指定 OK"
+    waitFor: [unit-test]
+
+  # ────────────────────────────────────────────────
+  # Step 4: API サーバー Docker イメージビルド
+  # ────────────────────────────────────────────────
+  - id: build-api
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REPO}/api-server:${SHORT_SHA}
+      - -t
+      - ${_REPO}/api-server:latest
+      - -f
+      - backend/Dockerfile.api
+      - backend
+    waitFor: [check-dockerfile-engine-setup]
+
+  # ────────────────────────────────────────────────
+  # Step 5: Game サーバー Docker イメージビルド
+  # ────────────────────────────────────────────────
+  - id: build-game
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REPO}/game-server:${SHORT_SHA}
+      - -t
+      - ${_REPO}/game-server:latest
+      - -f
+      - backend/Dockerfile.game
+      - backend
+    waitFor: [check-dockerfile-engine-setup]
+
+  # ────────────────────────────────────────────────
+  # Step 6: Artifact Registry へ push（並列）
+  # ────────────────────────────────────────────────
+  - id: push-api
+    name: gcr.io/cloud-builders/docker
+    args: [push, --all-tags, ${_REPO}/api-server]
+    waitFor: [build-api]
+
+  - id: push-game
+    name: gcr.io/cloud-builders/docker
+    args: [push, --all-tags, ${_REPO}/game-server]
+    waitFor: [build-game]
+
+  # ────────────────────────────────────────────────
+  # Step 7: Cloud Run へデプロイ（並列）
+  # ────────────────────────────────────────────────
+  - id: deploy-api
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - go-suisho-shogi-api
+      - --image=${_REPO}/api-server:${SHORT_SHA}
+      - --region=${_REGION}
+      - --platform=managed
+      - --quiet
+    waitFor: [push-api]
+
+  - id: deploy-game
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - go-suisho-shogi-game
+      - --image=${_REPO}/game-server:${SHORT_SHA}
+      - --region=${_REGION}
+      - --platform=managed
+      - --quiet
+    waitFor: [push-game]
+
+substitutions:
+  _REGION: asia-northeast1
+  _REPO: ${_REGION}-docker.pkg.dev/${PROJECT_ID}/shogi
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8   # ビルド高速化のため高スペックマシン使用
+
+# テストレポートの確認コマンド（CI後に手動実行）:
+#   gsutil cp gs://${PROJECT_ID}-test-reports/${BUILD_ID}/coverage.html .
+#   open coverage.html
